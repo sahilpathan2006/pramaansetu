@@ -1,6 +1,16 @@
 export type Language = 'mr' | 'hi' | 'kn' | 'en';
 
-export type BusinessCategory = 'home_tiffin' | 'kirana' | 'tailoring' | 'local_repair';
+export type BusinessCategory =
+  | 'home_tiffin'
+  | 'kirana'
+  | 'tailoring'
+  | 'local_repair'
+  | 'beauty_salon'
+  | 'snacks_bakery'
+  | 'produce_dairy'
+  | 'garments_handicrafts'
+  | 'tuition_services'
+  | 'other';
 
 export type PrimaryObjective = 'mudra_loan' | 'b2b_orders' | 'udhaar_margins';
 
@@ -44,6 +54,7 @@ export interface BusinessProfile {
   shop_name: string;
   founder_name: string;
   category: BusinessCategory;
+  custom_category_label?: string;
   objective: PrimaryObjective;
   city_area: string;
   is_woman_owned: boolean;

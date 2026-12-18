@@ -4,6 +4,7 @@ import {
   applyConfirmedProxyMatch,
   buildPaperworkPacket,
   buildWhatsAppNudge,
+  formatBusinessCategoryLabel,
   namesMatchFuzzy,
   reconcileTransactions,
   scrubPiiText,
@@ -412,6 +413,22 @@ assert.equal(khataWaRes.metrics.duplicate_prevented_inr, 1400, 'Should record â‚
 assert.equal(kwWaActive?.proof_tier, 'TIER_2_ORDER_BACKED', 'WhatsApp canonical row must keep Tier-2 Order-Backed proof');
 assert.equal(kwWaActive?.linked_boxes.length, 2, 'Corroborated WhatsApp order must link both WhatsApp & Khata proofs');
 assert.equal(kwKhataMerged?.reconciliation_status, 'CORROBORATED_MERGED', 'Khata duplicate row must mark CORROBORATED_MERGED');
+
+// 17. Expanded 10 business categories + custom "Other" business label & NIC mapping
+const salonProfile = { ...SAMPLE_PROFILE, category: 'beauty_salon' as const };
+const salonPacket = buildPaperworkPacket(salonProfile, result.metrics, 'en');
+assert.equal(salonPacket.udyam_nic_code, '96020', 'Beauty salon must map to NIC 96020');
+assert.equal(formatBusinessCategoryLabel(salonProfile), 'Beauty Parlour & Salon');
+
+const otherProfile = {
+  ...SAMPLE_PROFILE,
+  category: 'other' as const,
+  custom_category_label: 'Stationery & Xerox',
+};
+const otherPacket = buildPaperworkPacket(otherProfile, result.metrics, 'en');
+assert.equal(otherPacket.udyam_nic_code, '96098', 'Custom business must map safely to NIC 96098');
+assert.ok(otherPacket.udyam_nic_description.includes('Stationery & Xerox'));
+assert.equal(formatBusinessCategoryLabel(otherProfile), 'Stationery & Xerox');
 
 console.log('âœ… All deterministic neuro-symbolic engine tests passed!');
 console.log({

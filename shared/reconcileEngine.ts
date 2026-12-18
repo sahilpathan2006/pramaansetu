@@ -1233,24 +1233,65 @@ function computeForensicReport(ctx: {
   return { score, grade, summary, checks };
 }
 
-const UDYAM_NIC_MAP: Record<BusinessCategory, { code: string; desc: string }> = {
+const UDYAM_NIC_MAP: Record<BusinessCategory, { code: string; desc: string; label: string }> = {
   home_tiffin: {
     code: '56210',
+    label: 'Home Tiffin & Catering',
     desc: 'Event catering & home-based prepared food / tiffin supply services',
   },
   kirana: {
     code: '47110',
+    label: 'Kirana / General Store',
     desc: 'Retail sale in non-specialized neighborhood grocery / kirana stores',
   },
   tailoring: {
     code: '14101',
+    label: 'Tailoring & Boutique',
     desc: 'Custom tailoring, alteration & manufacture of wearing apparel',
   },
   local_repair: {
     code: '95210',
+    label: 'Repair & Servicing',
     desc: 'Repair of consumer electronics, household appliances & local equipment',
   },
+  beauty_salon: {
+    code: '96020',
+    label: 'Beauty Parlour & Salon',
+    desc: 'Beauty parlour, hairdressing, mehendi & personal grooming services',
+  },
+  snacks_bakery: {
+    code: '56102',
+    label: 'Tea Stall / Snacks / Bakery',
+    desc: 'Tea stall, snacks, bakery, namkeen & prepared refreshment services',
+  },
+  produce_dairy: {
+    code: '47211',
+    label: 'Vegetables / Fruits / Dairy',
+    desc: 'Retail sale of fresh vegetables, fruits, milk, dairy & flowers',
+  },
+  garments_handicrafts: {
+    code: '47711',
+    label: 'Garments / Sarees / Handicrafts',
+    desc: 'Retail & home-based sale of sarees, garments, textiles & handicrafts',
+  },
+  tuition_services: {
+    code: '85491',
+    label: 'Home Tuition / Skill Coaching',
+    desc: 'Coaching, home tuition, skill training & local personal services',
+  },
+  other: {
+    code: '96098',
+    label: 'Micro-Enterprise Trade & Services',
+    desc: 'General micro-enterprise trade, retail & local services',
+  },
 };
+
+export function formatBusinessCategoryLabel(profile: BusinessProfile): string {
+  if (profile.category === 'other' && profile.custom_category_label?.trim()) {
+    return profile.custom_category_label.trim();
+  }
+  return UDYAM_NIC_MAP[profile.category]?.label ?? profile.category.replace(/_/g, ' ');
+}
 
 /**
  * Auto-generates submission-ready paperwork (PM Mudra Form Pre-Fill, Udyam NIC Code,
@@ -1261,7 +1302,13 @@ export function buildPaperworkPacket(
   metrics: TrustPassportMetrics,
   lang: Language
 ): PaperworkPacket {
-  const nic = UDYAM_NIC_MAP[profile.category];
+  const nicBase = UDYAM_NIC_MAP[profile.category] ?? UDYAM_NIC_MAP.other;
+  const customLabel =
+    profile.category === 'other' ? profile.custom_category_label?.trim() : undefined;
+  const nic = {
+    code: nicBase.code,
+    desc: customLabel ? `${nicBase.desc} (${customLabel})` : nicBase.desc,
+  };
   const recommendedTier: 'Shishu' | 'Kishor' =
     metrics.projected_monthly_surplus_inr >= 14000 ? 'Kishor' : 'Shishu';
   const suggestedLoan =

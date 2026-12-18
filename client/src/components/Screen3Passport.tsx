@@ -26,6 +26,7 @@ import type {
   TrustPassportMetrics,
 } from '../../../shared/types.ts';
 import { t } from '../../../shared/i18n.ts';
+import { formatBusinessCategoryLabel } from '../../../shared/reconcileEngine.ts';
 import {
   buildVerifierSnapshot,
   computeSha256Hex,
@@ -260,7 +261,7 @@ export function Screen3Passport({
             <p className="text-sm font-medium text-slate-600">
               {t(reportLang, 'passportFounderPrefix')}{' '}
               <strong className="text-slate-900">{profile.founder_name}</strong> ·{' '}
-              {profile.city_area} · {profile.category.replace('_', ' ')}
+              {profile.city_area} · {formatBusinessCategoryLabel(profile)}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-600">
               <span>
