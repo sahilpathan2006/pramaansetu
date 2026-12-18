@@ -238,9 +238,9 @@ export function Screen3Passport({
       </div>
 
       {/* THE 1-PAGE PRINTABLE MICRO-FOUNDER TRUST PASSPORT */}
-      <article className="print-passport rounded-2xl border-2 border-teal-900/20 bg-white p-5 shadow-md sm:p-7">
+      <article className="print-passport rounded-2xl border-2 border-teal-900/20 bg-white p-5 shadow-md sm:p-7 print:p-3">
         {/* Passport Header */}
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start print:flex-row print:items-start print:gap-2 print:pb-2.5">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-teal-900 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-300">
@@ -314,11 +314,11 @@ export function Screen3Passport({
 
         {/* Primary KPI Grid (Adapts cleanly to Bank Loan Mode vs B2B Buyer Mode!) */}
         {passportMode === 'bank' ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:mt-2.5 print:grid-cols-4 print:gap-2">
             <button
               type="button"
               onClick={() => openAuditDrawer('verified_inflow')}
-              className="group rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-left transition hover:border-emerald-500 hover:shadow-xs"
+              className="group rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-left transition hover:border-emerald-500 hover:shadow-xs print:p-2.5"
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-emerald-900">
                 <span>{t(reportLang, 'observedInflow')}</span>
@@ -337,7 +337,7 @@ export function Screen3Passport({
             <button
               type="button"
               onClick={() => openAuditDrawer('operating_expenses')}
-              className="group rounded-xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:border-teal-600 hover:shadow-xs"
+              className="group rounded-xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:border-teal-600 hover:shadow-xs print:p-2.5"
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
                 <span>{t(reportLang, 'operatingExpenses')}</span>
@@ -356,7 +356,7 @@ export function Screen3Passport({
             <button
               type="button"
               onClick={() => openAuditDrawer('net_surplus')}
-              className="group rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-left transition hover:border-teal-600 hover:shadow-xs"
+              className="group rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-left transition hover:border-teal-600 hover:shadow-xs print:p-2.5"
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-teal-900">
                 <span>{t(reportLang, 'netSurplus')}</span>
@@ -375,7 +375,7 @@ export function Screen3Passport({
             <button
               type="button"
               onClick={() => openAuditDrawer('pending_udhaar')}
-              className="group rounded-xl border border-rose-200 bg-rose-50/60 p-4 text-left transition hover:border-rose-500 hover:shadow-xs"
+              className="group rounded-xl border border-rose-200 bg-rose-50/60 p-4 text-left transition hover:border-rose-500 hover:shadow-xs print:p-2.5"
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-rose-900">
                 <span>{t(reportLang, 'pendingUdhaar')}</span>
@@ -393,11 +393,11 @@ export function Screen3Passport({
           </div>
         ) : (
           /* B2B BUYER VIEW: Protects founder profit margins while proving fulfillment reliability! */
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:mt-2.5 print:grid-cols-4 print:gap-2">
             <button
               type="button"
               onClick={() => openAuditDrawer('verified_inflow')}
-              className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-left transition hover:border-emerald-500"
+              className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-left transition hover:border-emerald-500 print:p-2.5"
             >
               <p className="text-[11px] font-bold text-emerald-900">{t(reportLang, 'dailyCapacity')}</p>
               <p className="mt-1.5 font-mono text-2xl font-extrabold text-emerald-950">
@@ -411,7 +411,7 @@ export function Screen3Passport({
             <button
               type="button"
               onClick={() => openAuditDrawer('repeat_customers')}
-              className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-left transition hover:border-teal-600"
+              className="rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-left transition hover:border-teal-600 print:p-2.5"
             >
               <p className="text-[11px] font-bold text-teal-900">{t(reportLang, 'repeatRetention')}</p>
               <p className="mt-1.5 font-mono text-2xl font-extrabold text-teal-950">
@@ -422,7 +422,7 @@ export function Screen3Passport({
               </p>
             </button>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 print:p-2.5">
               <p className="text-[11px] font-bold text-slate-700">{t(reportLang, 'operationalConsistency')}</p>
               <p className="mt-1.5 font-mono text-2xl font-extrabold text-slate-900">
                 {metrics.active_operating_days} / {metrics.observed_span_days} days
@@ -433,7 +433,7 @@ export function Screen3Passport({
             <button
               type="button"
               onClick={() => openAuditDrawer('tier_1_proof')}
-              className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-left transition hover:border-amber-500"
+              className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-left transition hover:border-amber-500 print:p-2.5"
             >
               <p className="text-[11px] font-bold text-amber-950">{t(reportLang, 'digitalReadiness')}</p>
               <p className="mt-1.5 font-mono text-2xl font-extrabold text-amber-950">
@@ -447,7 +447,7 @@ export function Screen3Passport({
         )}
 
         {/* 3-Tier Evidence Proof Strength Bar */}
-        <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+        <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4 print:mt-2.5 print:p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-950">
               {t(reportLang, 'proofPyramidTitle')}
@@ -460,40 +460,52 @@ export function Screen3Passport({
               Inspect Tier-1 UTR Proofs →
             </button>
           </div>
-          <div className="mt-2.5 flex h-4 w-full overflow-hidden rounded-full bg-slate-200">
+          <div
+            className="mt-2.5 flex h-4 w-full overflow-hidden rounded-full bg-slate-200 print:mt-1.5 print:h-3"
+            style={{ backgroundColor: '#e2e8f0' }}
+          >
             <div
-              style={{ width: `${metrics.tier_1_pct}%` }}
+              style={{ width: `${metrics.tier_1_pct}%`, backgroundColor: '#059669' }}
               className="bg-emerald-600 transition-all"
               title={`Tier 1 Digital/Corroborated: ${metrics.tier_1_pct}%`}
             />
             <div
-              style={{ width: `${metrics.tier_2_pct}%` }}
+              style={{ width: `${metrics.tier_2_pct}%`, backgroundColor: '#14b8a6' }}
               className="bg-teal-500 transition-all"
               title={`Tier 2 Order-Backed: ${metrics.tier_2_pct}%`}
             />
             <div
-              style={{ width: `${metrics.tier_3_pct}%` }}
+              style={{ width: `${metrics.tier_3_pct}%`, backgroundColor: '#fbbf24' }}
               className="bg-amber-400 transition-all"
               title={`Tier 3 Self-Declared: ${metrics.tier_3_pct}%`}
             />
           </div>
-          <div className="mt-2.5 grid gap-2 text-xs sm:grid-cols-3">
+          <div className="mt-2.5 grid gap-2 text-xs sm:grid-cols-3 print:mt-1.5 print:grid-cols-3">
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600"
+                style={{ backgroundColor: '#059669' }}
+              />
               <span>
                 <strong>{metrics.tier_1_pct}%</strong> {t(reportLang, 'tier1Label')} (₹
                 {metrics.tier_1_inflow_inr.toLocaleString('en-IN')})
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-teal-500" />
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full bg-teal-500"
+                style={{ backgroundColor: '#14b8a6' }}
+              />
               <span>
                 <strong>{metrics.tier_2_pct}%</strong> {t(reportLang, 'tier2Label')} (₹
                 {metrics.tier_2_inflow_inr.toLocaleString('en-IN')})
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400"
+                style={{ backgroundColor: '#fbbf24' }}
+              />
               <span>
                 <strong>{metrics.tier_3_pct}%</strong> {t(reportLang, 'tier3Label')} (₹
                 {metrics.tier_3_inflow_inr.toLocaleString('en-IN')})
@@ -516,13 +528,13 @@ export function Screen3Passport({
         )}
 
         {/* Daily Cash-Flow Chart + Bank Forensic Integrity Scorecard */}
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2 print:mt-2.5 print:grid-cols-2 print:gap-2.5">
           <CashFlowChart
             points={metrics.daily_cash_flow}
             title={t(reportLang, 'cashFlowTitle')}
           />
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 print:p-2.5">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
@@ -557,12 +569,14 @@ export function Screen3Passport({
                 )}
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-600">{metrics.forensic_report.summary}</p>
-            <div className="mt-3 space-y-1.5">
+            <p className="mt-2 text-xs text-slate-600 print:mt-1 print:text-[10px]">
+              {metrics.forensic_report.summary}
+            </p>
+            <div className="mt-3 space-y-1.5 print:mt-1.5 print:space-y-1">
               {metrics.forensic_report.checks.map((chk, idx) => (
                 <div
                   key={chk.id}
-                  className={`${!forensicExpanded && idx >= 3 ? 'hidden print:flex' : 'flex'} items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px]`}
+                  className={`${!forensicExpanded && idx >= 3 ? 'hidden print:flex' : 'flex'} items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] print:px-2 print:py-1 print:text-[10px]`}
                 >
                   {chk.status === 'PASS' ? (
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -580,8 +594,8 @@ export function Screen3Passport({
         </div>
 
         {/* Operational Reliability & Anti-Tamper Integrity Footer */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-200 p-3.5">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 print:mt-2.5 print:grid-cols-3 print:gap-2">
+          <div className="rounded-xl border border-slate-200 p-3.5 print:p-2.5">
             <p className="text-[11px] font-bold text-slate-500">{t(reportLang, 'antiTamperTitle')}</p>
             <p className="mt-1 flex items-center gap-1.5 text-sm font-extrabold text-teal-950">
               <Fingerprint className="h-4 w-4 text-emerald-700" />
@@ -592,7 +606,7 @@ export function Screen3Passport({
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 p-3.5">
+          <div className="rounded-xl border border-slate-200 p-3.5 print:p-2.5">
             <p className="text-[11px] font-bold text-slate-500">{t(reportLang, 'crossChannelTitle')}</p>
             <p className="mt-1 flex items-center gap-1.5 text-sm font-extrabold text-teal-950">
               <CheckCircle2 className="h-4 w-4 text-emerald-700" />
@@ -604,7 +618,7 @@ export function Screen3Passport({
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 p-3.5">
+          <div className="rounded-xl border border-slate-200 p-3.5 print:p-2.5">
             <p className="text-[11px] font-bold text-slate-500">{t(reportLang, 'retentionTitle')}</p>
             <p className="mt-1 text-sm font-extrabold text-teal-950">
               {metrics.repeat_customer_ratio_pct}% Repeat Buyer Revenue

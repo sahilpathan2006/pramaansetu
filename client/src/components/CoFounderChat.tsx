@@ -240,11 +240,11 @@ export function CoFounderChat({ lang, profile, metrics, transactions }: CoFounde
       </div>
 
       {/* Voice + Text Composer */}
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={toggleVoiceAsk}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-extrabold transition ${
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition sm:px-3.5 sm:py-2.5 ${
             isRecording
               ? 'animate-pulse bg-rose-600 text-white'
               : 'bg-amber-400 text-teal-950 hover:bg-amber-300'
@@ -261,15 +261,19 @@ export function CoFounderChat({ lang, profile, metrics, transactions }: CoFounde
           placeholder={
             lang === 'mr'
               ? 'मराठी, हिंदी किंवा English मध्ये प्रश्न विचारा...'
-              : 'Ask your Co-Founder in Marathi, Hindi, or English...'
+              : lang === 'hi'
+                ? 'हिंदी, मराठी या English में सवाल पूछें...'
+                : lang === 'kn'
+                  ? 'ಕನ್ನಡ ಅಥವಾ English ನಲ್ಲಿ ಪ್ರಶ್ನೆ ಕೇಳಿ...'
+                  : 'Ask your Co-Founder in Marathi, Hindi, Kannada, or English...'
           }
-          className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:border-teal-700 focus:outline-none"
+          className="min-w-0 w-full flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
         />
         <button
           type="button"
           disabled={!draft.trim() || isLoading}
           onClick={() => sendQuestion(draft)}
-          className="inline-flex items-center gap-1 rounded-xl bg-teal-900 px-4 py-2 text-xs font-extrabold text-white disabled:opacity-40"
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-teal-900 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-40 sm:px-4"
         >
           <Send className="h-3.5 w-3.5" />
           <span>Ask</span>

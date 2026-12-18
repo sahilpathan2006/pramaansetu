@@ -369,6 +369,50 @@ assert.ok(knQa.answer.includes('EMI') && knQa.cited_tx_ids.length > 0);
 const knNudge = buildWhatsAppNudge(result.metrics.udhaar_customers[0], SAMPLE_PROFILE, 'kn', 'polite');
 assert.ok(knNudge.message.includes('ನಮಸ್ಕಾರ'));
 
+// 16. Khata <-> WhatsApp Same-Order Corroboration (prevent double-counting cash orders logged in both places!)
+const khataWaRes = reconcileTransactions(
+  [
+    {
+      tx_id: 'KW_KHATA',
+      source_id: 'SRC_KHATA_01',
+      source_type: 'KHATA_IMAGE',
+      date: '2026-12-15',
+      raw_counterparty: 'राहुल पाटील',
+      canonical_latin_name: 'Rahul Patil',
+      counterparty_masked: 'राहुल पाटील',
+      raw_item_note: '20 thali x 70 cash',
+      amount_inr: 1400,
+      category: 'INFLOW_SETTLED',
+      payment_channel: 'CASH',
+      confidence: 0.94,
+      needs_review: false,
+    },
+    {
+      tx_id: 'KW_WA',
+      source_id: 'SRC_WA_01',
+      source_type: 'WHATSAPP_CHAT',
+      date: '2026-12-15',
+      raw_counterparty: 'Rahul Patil',
+      canonical_latin_name: 'Rahul Patil',
+      counterparty_masked: 'Rahul Patil (98XXXXXX12)',
+      raw_item_note: '20 veg thali ₹1400',
+      amount_inr: 1400,
+      category: 'INFLOW_SETTLED',
+      payment_channel: 'CASH',
+      confidence: 0.96,
+      needs_review: false,
+    },
+  ],
+  SAMPLE_PROFILE
+);
+const kwWaActive = khataWaRes.transactions.find((t) => t.tx_id === 'KW_WA');
+const kwKhataMerged = khataWaRes.transactions.find((t) => t.tx_id === 'KW_KHATA');
+assert.equal(khataWaRes.metrics.verified_inflow_inr, 1400, 'Khata + WhatsApp same-day order must be counted once');
+assert.equal(khataWaRes.metrics.duplicate_prevented_inr, 1400, 'Should record ₹1,400 double-counting prevented');
+assert.equal(kwWaActive?.proof_tier, 'TIER_2_ORDER_BACKED', 'WhatsApp canonical row must keep Tier-2 Order-Backed proof');
+assert.equal(kwWaActive?.linked_boxes.length, 2, 'Corroborated WhatsApp order must link both WhatsApp & Khata proofs');
+assert.equal(kwKhataMerged?.reconciliation_status, 'CORROBORATED_MERGED', 'Khata duplicate row must mark CORROBORATED_MERGED');
+
 console.log('✅ All deterministic neuro-symbolic engine tests passed!');
 console.log({
   verified_inflow_inr: result.metrics.verified_inflow_inr,

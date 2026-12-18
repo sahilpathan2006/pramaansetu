@@ -390,6 +390,39 @@ export function reconcileTransactions(
     mergeCorroboratedPair(upiTx, candidate, events, eventCounter++);
   }
 
+  // Rule 2B: Khata / Voice <-> WhatsApp Same-Order Corroboration (prevent cash/chat double-counting)
+  const waRecords = reconciled.filter(
+    (tx) =>
+      tx.reconciliation_status === 'ACTIVE' &&
+      (tx.category === 'INFLOW_SETTLED' || tx.category === 'OPERATING_EXPENSE') &&
+      tx.source_type === 'WHATSAPP_CHAT'
+  );
+
+  for (const waTx of waRecords) {
+    const eligibleCandidates = reconciled.filter(
+      (candidate) =>
+        candidate.tx_id !== waTx.tx_id &&
+        candidate.reconciliation_status === 'ACTIVE' &&
+        candidate.category === waTx.category &&
+        (candidate.source_type === 'KHATA_IMAGE' || candidate.source_type === 'VOICE_NOTE') &&
+        candidate.amount_inr === waTx.amount_inr &&
+        Math.abs(daysBetween(candidate.date, waTx.date)) <= 1
+    );
+
+    const directMatches = eligibleCandidates.filter((c) =>
+      matchesCounterpartyStrictOrPhone(c, waTx)
+    );
+    const aliasMatches =
+      directMatches.length === 0
+        ? eligibleCandidates.filter((c) => matchesSavedAlias(c, waTx, savedAliases))
+        : [];
+
+    const matchedPool = directMatches.length > 0 ? directMatches : aliasMatches;
+    if (matchedPool.length === 1) {
+      mergeWhatsAppOrderPair(waTx, matchedPool[0], events, eventCounter++);
+    }
+  }
+
   // Rule 3: Udhaar Settlement Matcher (exact/phone-fingerprint first, then saved aliases)
   // Includes Rule 3B: Bundled Multi-Day Udhaar Settlement for exact/aliased payers
   const settledInflows = reconciled.filter(
@@ -643,6 +676,54 @@ function mergeCorroboratedPair(
     summary_kn: isExpense
       ? `${upiTx.counterparty_masked} ಅವರಿಗೆ ₹${upiTx.amount_inr} ಖರ್ಚು ಪುಸ್ತಕ ಮತ್ತು UPI ಎರಡರಲ್ಲೂ ಸಿಕ್ಕಿದೆ — ದ್ವಿ-ಗಣನೆ ತಪ್ಪಿಸಿ 'Tier-1 ಖಚಿತ ಪುರಾವೆ' ಮಾಡಲಾಗಿದೆ.`
       : `${upiTx.counterparty_masked} ಅವರಿಂದ ₹${upiTx.amount_inr} ಪುಸ್ತಕ ಮತ್ತು UPI ಎರಡರಲ್ಲೂ ಸಿಕ್ಕಿದೆ — ದ್ವಿ-ಗಣನೆ ತಪ್ಪಿಸಿ 'Tier-1 ಖಚಿತ ಪುರಾವೆ' ಮಾಡಲಾಗಿದೆ.`,
+  });
+}
+
+function mergeWhatsAppOrderPair(
+  waTx: ReconciledTransaction,
+  candidate: ReconciledTransaction,
+  events: ReconciliationEvent[],
+  eventIndex: number
+): void {
+  waTx.proof_tier = waTx.upi_utr ? 'TIER_1_CORROBORATED' : 'TIER_2_ORDER_BACKED';
+  if (!waTx.linked_source_ids.includes(candidate.source_id)) {
+    waTx.linked_source_ids.push(candidate.source_id);
+  }
+  if (!waTx.linked_tx_ids.includes(candidate.tx_id)) {
+    waTx.linked_tx_ids.push(candidate.tx_id);
+  }
+  waTx.linked_boxes.push({
+    source_id: candidate.source_id,
+    box_2d: candidate.box_2d ?? null,
+    label: `${sourceLabel(candidate.source_type)} (${candidate.source_id})`,
+    excerpt: candidate.source_excerpt ?? candidate.raw_item_note,
+  });
+  waTx.reconciliation_note = `Corroborated across ${waTx.source_id} (WhatsApp order) & ${candidate.source_id}`;
+
+  candidate.reconciliation_status = 'CORROBORATED_MERGED';
+  candidate.proof_tier = waTx.proof_tier;
+  candidate.linked_tx_ids = [waTx.tx_id];
+  candidate.reconciliation_note = `Merged into WhatsApp order proof ${waTx.tx_id} to prevent double-counting`;
+
+  const isExpense = waTx.category === 'OPERATING_EXPENSE';
+  events.push({
+    event_id: `REC_${String(eventIndex).padStart(2, '0')}`,
+    type: 'CORROBORATED',
+    primary_tx_id: waTx.tx_id,
+    secondary_tx_id: candidate.tx_id,
+    amount_inr: waTx.amount_inr,
+    summary_en: isExpense
+      ? `Expense ₹${waTx.amount_inr} for ${waTx.counterparty_masked} matched across ${sourceLabel(candidate.source_type)} & WhatsApp log — merged as Tier-2 Order Proof.`
+      : `₹${waTx.amount_inr} order from ${waTx.counterparty_masked} matched across ${sourceLabel(candidate.source_type)} & WhatsApp chat — merged to prevent double-counting (Tier-2 Proof).`,
+    summary_mr: isExpense
+      ? `${waTx.counterparty_masked} चा ₹${waTx.amount_inr} खर्च वही आणि WhatsApp दोन्हीकडे आढळला — दुहेरी मोजणी टाळून 'Tier-2 पुरावा' केला.`
+      : `${waTx.counterparty_masked} कडून ₹${waTx.amount_inr} ऑर्डर वही आणि WhatsApp दोन्हीकडे आढळली — दुहेरी मोजणी टाळून 'Tier-2 पुरावा' केला.`,
+    summary_hi: isExpense
+      ? `${waTx.counterparty_masked} का ₹${waTx.amount_inr} खर्च डायरी और WhatsApp दोनों में मिला — दोहरी गिनती रोककर 'Tier-2 प्रमाण' बनाया।`
+      : `${waTx.counterparty_masked} से ₹${waTx.amount_inr} ऑर्डर डायरी और WhatsApp दोनों में मिला — दोहरी गिनती रोककर 'Tier-2 प्रमाण' बनाया।`,
+    summary_kn: isExpense
+      ? `${waTx.counterparty_masked} ಅವರ ₹${waTx.amount_inr} ಖರ್ಚು ಪುಸ್ತಕ ಮತ್ತು WhatsApp ಎರಡರಲ್ಲೂ ಸಿಕ್ಕಿದೆ — ದ್ವಿ-ಗಣನೆ ತಪ್ಪಿಸಿ 'Tier-2 ಪುರಾವೆ' ಮಾಡಲಾಗಿದೆ.`
+      : `${waTx.counterparty_masked} ಅವರಿಂದ ₹${waTx.amount_inr} ಆರ್ಡರ್ ಪುಸ್ತಕ ಮತ್ತು WhatsApp ಎರಡರಲ್ಲೂ ಸಿಕ್ಕಿದೆ — ದ್ವಿ-ಗಣನೆ ತಪ್ಪಿಸಿ 'Tier-2 ಪುರಾವೆ' ಮಾಡಲಾಗಿದೆ.`,
   });
 }
 

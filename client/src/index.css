@@ -10,6 +10,14 @@
 
 /* Clean 1-page printable Trust Passport styling */
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 7mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   body {
     background: #ffffff !important;
   }
@@ -20,7 +28,7 @@
     box-shadow: none !important;
     border: 1px solid #cbd5e1 !important;
     margin: 0 !important;
-    padding: 16px !important;
+    padding: 12px !important;
     max-width: 100% !important;
   }
 }
