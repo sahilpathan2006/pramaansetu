@@ -9,7 +9,9 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Video,
   Volume2,
+  X,
 } from 'lucide-react';
 import type {
   BusinessProfile,
@@ -21,7 +23,11 @@ import type {
 import { buildWhatsAppNudge, simulateWhatIf } from '../../../shared/reconcileEngine.ts';
 import { t } from '../../../shared/i18n.ts';
 import { speakVernacular, stopSpeaking, VoiceClipRecorder } from '../utils/audio.ts';
-import { submitPilotFeedbackApi, transcribeVoiceFeedbackApi } from '../utils/api.ts';
+import {
+  submitPilotFeedbackApi,
+  transcribeVoiceFeedbackApi,
+  uploadPilotVideoApi,
+} from '../utils/api.ts';
 import { CoFounderChat } from './CoFounderChat.tsx';
 import { PaperworkCopilot } from './PaperworkCopilot.tsx';
 
@@ -62,6 +68,9 @@ export function Screen4CoFounder({
   const [fbVendorLabel, setFbVendorLabel] = useState(`${profile.shop_name} (${profile.city_area})`);
   const [isRecordingFb, setIsRecordingFb] = useState(false);
   const [isTranscribingFb, setIsTranscribingFb] = useState(false);
+  const [fbVideoFile, setFbVideoFile] = useState<File | null>(null);
+  const [fbUploadingVideo, setFbUploadingVideo] = useState(false);
+  const [fbVideoNote, setFbVideoNote] = useState<string | null>(null);
   const [fbSaved, setFbSaved] = useState(false);
   const fbRecorderRef = useRef<VoiceClipRecorder | null>(null);
 
@@ -121,6 +130,19 @@ export function Screen4CoFounder({
   };
 
   const handleSubmitFeedback = async () => {
+    setFbVideoNote(null);
+    let videoUrl: string | undefined;
+    if (fbVideoFile) {
+      setFbUploadingVideo(true);
+      const uploaded = await uploadPilotVideoApi(fbVideoFile);
+      setFbUploadingVideo(false);
+      if (uploaded.videoUrl) {
+        videoUrl = uploaded.videoUrl;
+      } else if (uploaded.note) {
+        setFbVideoNote(uploaded.note);
+      }
+    }
+
     const elapsedSec = Math.max(25, Math.round((Date.now() - sessionStartTime) / 1000));
     const saved = await submitPilotFeedbackApi({
       vendor_label: fbVendorLabel.trim() || profile.shop_name,
@@ -140,9 +162,17 @@ export function Screen4CoFounder({
         fbQuoteOriginal.trim() ||
         'Easy to use and quickly generated my verified Trust Passport.',
       language: lang,
+      video_url: videoUrl,
     });
     onFeedbackSubmitted(saved);
     setFbSaved(true);
+  };
+
+  const resetFeedbackForm = () => {
+    setFbQuoteOriginal('');
+    setFbQuoteEnglish('');
+    setFbVideoFile(null);
+    setFbSaved(false);
   };
 
   return (
@@ -502,12 +532,26 @@ export function Screen4CoFounder({
         </div>
 
         {fbSaved ? (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
-            <CheckCircle2 className="h-5 w-5" />
-            <span>
-              Thank you! Honest shopkeeper feedback saved to the Field Pilot Proof log (check the
-              top-right &ldquo;Field Pilot&rdquo; button).
-            </span>
+          <div className="mt-4 space-y-2.5 rounded-xl bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              <span>
+                Thank you! Honest shopkeeper feedback saved to the Field Pilot Proof log (check the
+                top &ldquo;Pilot&rdquo; button).
+              </span>
+            </div>
+            {fbVideoNote && (
+              <p className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-950">
+                Note: {fbVideoNote}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={resetFeedbackForm}
+              className="rounded-xl bg-teal-900 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-teal-800"
+            >
+              + Add Another Vendor Review
+            </button>
           </div>
         ) : (
           <div className="mt-4 space-y-4">
@@ -577,6 +621,44 @@ export function Screen4CoFounder({
               </label>
             </div>
 
+            {/* Optional Short Video Testimonial Attachment (Supabase Cloud) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-teal-800/30 bg-teal-50/40 px-3 py-2.5 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-bold text-teal-950">
+                <Video className="h-4 w-4 text-teal-800" />
+                <span>
+                  {fbVideoFile ? 'Change Video Clip' : 'Attach / Record 15–30s Video Review (Optional)'}
+                </span>
+                <input
+                  type="file"
+                  accept="video/*"
+                  capture="user"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    setFbVideoFile(file);
+                    setFbVideoNote(null);
+                  }}
+                />
+              </label>
+              {fbVideoFile ? (
+                <div className="flex items-center gap-2">
+                  <span className="max-w-[200px] truncate font-mono text-[11px] text-slate-700">
+                    {fbVideoFile.name} ({Math.max(0.1, fbVideoFile.size / (1024 * 1024)).toFixed(1)} MB)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFbVideoFile(null)}
+                    className="rounded-md bg-white p-1 text-rose-600 ring-1 ring-slate-200 hover:bg-rose-50"
+                    aria-label="Remove video"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-slate-500">MP4 / WebM / MOV · max 40 MB</span>
+              )}
+            </div>
+
             <div className="flex flex-col gap-2 sm:flex-row">
               <button
                 type="button"
@@ -592,8 +674,8 @@ export function Screen4CoFounder({
                   {isRecordingFb
                     ? 'Stop & Translate Voice'
                     : isTranscribingFb
-                      ? 'Transcribing Marathi/Hindi...'
-                      : 'Speak 10s Honest Review (Marathi/Hindi)'}
+                      ? 'Transcribing Marathi/Hindi/Kannada...'
+                      : 'Speak 10s Honest Review'}
                 </span>
               </button>
               <input
@@ -601,14 +683,15 @@ export function Screen4CoFounder({
                 value={fbQuoteOriginal}
                 onChange={(e) => setFbQuoteOriginal(e.target.value)}
                 placeholder="Or type honest shopkeeper comment (what helped or what felt confusing)..."
-                className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
+                className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
               />
               <button
                 type="button"
+                disabled={fbUploadingVideo}
                 onClick={handleSubmitFeedback}
-                className="rounded-xl bg-teal-900 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-teal-800"
+                className="rounded-xl bg-teal-900 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-teal-800 disabled:opacity-60"
               >
-                Save to Field Pilot
+                {fbUploadingVideo ? 'Uploading video...' : 'Save to Field Pilot'}
               </button>
             </div>
           </div>

@@ -91,6 +91,7 @@ function buildApiHeaders(): Record<string, string> {
 export interface ServerHealthStatus {
   ok: boolean;
   gemini_configured: boolean;
+  supabase_configured?: boolean;
   server_key_count: number;
   model: string;
   cache?: { size: number; hits: number; ttl_minutes: number };
@@ -228,31 +229,64 @@ const DEFAULT_PRIOR_WEEK_SNAPSHOT: SavedBusinessSnapshot = {
   raw_transactions: [],
 };
 
-export async function fetchSessionsApi(): Promise<SavedBusinessSnapshot[]> {
-  try {
-    const res = await fetch('/api/sessions');
-    if (res.ok) {
-      const data = (await res.json()) as { sessions?: SavedBusinessSnapshot[] };
-      if (Array.isArray(data.sessions)) return data.sessions;
-    }
-  } catch {
-    // Fallback to localStorage
+function mergeUniqueSessions(
+  primary: SavedBusinessSnapshot[],
+  secondary: SavedBusinessSnapshot[]
+): SavedBusinessSnapshot[] {
+  const seen = new Set<string>();
+  const combined: SavedBusinessSnapshot[] = [];
+  for (const snap of [...primary, ...secondary]) {
+    if (!snap?.snapshot_id || seen.has(snap.snapshot_id)) continue;
+    seen.add(snap.snapshot_id);
+    combined.push(snap);
   }
+  return combined.sort((a, b) => b.saved_at.localeCompare(a.saved_at)).slice(0, 25);
+}
+
+function readLocalSessions(): SavedBusinessSnapshot[] {
   try {
     const raw = localStorage.getItem('pramaansetu_sessions');
     if (raw) {
       const parsed = JSON.parse(raw) as SavedBusinessSnapshot[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {
     // ignore
   }
+  return [];
+}
+
+function writeLocalSessions(list: SavedBusinessSnapshot[]): void {
+  try {
+    localStorage.setItem('pramaansetu_sessions', JSON.stringify(list.slice(0, 25)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export async function fetchSessionsApi(): Promise<SavedBusinessSnapshot[]> {
+  const local = readLocalSessions();
+  try {
+    const res = await fetch('/api/sessions');
+    if (res.ok) {
+      const data = (await res.json()) as { sessions?: SavedBusinessSnapshot[] };
+      if (Array.isArray(data.sessions)) {
+        const merged = mergeUniqueSessions(data.sessions, local);
+        writeLocalSessions(merged);
+        return merged;
+      }
+    }
+  } catch {
+    // Fallback to localStorage
+  }
+  if (local.length > 0) return mergeUniqueSessions(local, [DEFAULT_PRIOR_WEEK_SNAPSHOT]);
   return [DEFAULT_PRIOR_WEEK_SNAPSHOT];
 }
 
 export async function saveSessionApi(
   snapshot: Omit<SavedBusinessSnapshot, 'snapshot_id' | 'saved_at'>
 ): Promise<SavedBusinessSnapshot> {
+  let created: SavedBusinessSnapshot | null = null;
   try {
     const res = await fetch('/api/sessions', {
       method: 'POST',
@@ -261,23 +295,44 @@ export async function saveSessionApi(
     });
     if (res.ok) {
       const data = (await res.json()) as { session: SavedBusinessSnapshot };
-      return data.session;
+      created = data.session;
     }
   } catch {
     // Fallback to localStorage
   }
-  const created: SavedBusinessSnapshot = {
-    ...snapshot,
-    snapshot_id: `SNAP_LOCAL_${Date.now()}`,
-    saved_at: new Date().toISOString(),
-  };
-  try {
-    const prev = JSON.parse(localStorage.getItem('pramaansetu_sessions') || '[]') as SavedBusinessSnapshot[];
-    localStorage.setItem('pramaansetu_sessions', JSON.stringify([created, ...prev]));
-  } catch {
-    // ignore
+  if (!created) {
+    created = {
+      ...snapshot,
+      snapshot_id: `SNAP_LOCAL_${Date.now()}`,
+      saved_at: new Date().toISOString(),
+    };
   }
+  const merged = mergeUniqueSessions([created], readLocalSessions());
+  writeLocalSessions(merged);
   return created;
+}
+
+export async function deleteSessionApi(snapshotId: string): Promise<SavedBusinessSnapshot[]> {
+  const localNext = readLocalSessions().filter((s) => s.snapshot_id !== snapshotId);
+  writeLocalSessions(localNext);
+  try {
+    const res = await fetch(`/api/sessions/${encodeURIComponent(snapshotId)}`, {
+      method: 'DELETE',
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { sessions?: SavedBusinessSnapshot[] };
+      if (Array.isArray(data.sessions)) {
+        const merged = mergeUniqueSessions(data.sessions, localNext).filter(
+          (s) => s.snapshot_id !== snapshotId
+        );
+        writeLocalSessions(merged);
+        return merged;
+      }
+    }
+  } catch {
+    // Already removed locally
+  }
+  return localNext;
 }
 
 export async function transcribeVoiceFeedbackApi(
@@ -302,31 +357,101 @@ export async function transcribeVoiceFeedbackApi(
   };
 }
 
-export async function fetchPilotFeedbackApi(): Promise<PilotFeedbackEntry[]> {
-  try {
-    const res = await fetch('/api/pilot-feedback');
-    if (res.ok) {
-      const data = (await res.json()) as { entries?: PilotFeedbackEntry[] };
-      if (Array.isArray(data.entries)) return data.entries;
-    }
-  } catch {
-    // Fallback to localStorage + seed
+function mergeUniqueFeedback(
+  primary: PilotFeedbackEntry[],
+  secondary: PilotFeedbackEntry[]
+): PilotFeedbackEntry[] {
+  const seen = new Set<string>();
+  const combined: PilotFeedbackEntry[] = [];
+  for (const item of [...primary, ...secondary]) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    combined.push(item);
   }
+  return combined.sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+function readLocalFeedback(): PilotFeedbackEntry[] {
   try {
-    const local = localStorage.getItem('pramaansetu_pilot_feedback');
-    if (local) {
-      const parsed = JSON.parse(local) as PilotFeedbackEntry[];
-      return [...parsed, ...SEED_PILOT_FEEDBACK];
+    const raw = localStorage.getItem('pramaansetu_pilot_feedback');
+    if (raw) {
+      const parsed = JSON.parse(raw) as PilotFeedbackEntry[];
+      if (Array.isArray(parsed)) return parsed;
     }
   } catch {
     // ignore
   }
-  return SEED_PILOT_FEEDBACK;
+  return [];
+}
+
+export async function uploadPilotVideoApi(
+  file: File
+): Promise<{ videoUrl: string | null; note?: string }> {
+  if (file.size > 40 * 1024 * 1024) {
+    return {
+      videoUrl: null,
+      note: 'Video is over 40 MB — please record a shorter 15–30 second clip.',
+    };
+  }
+  try {
+    const initRes = await fetch('/api/pilot-feedback/video-upload-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fileName: file.name,
+        contentType: file.type || 'video/mp4',
+      }),
+    });
+    if (!initRes.ok) {
+      return { videoUrl: null, note: 'Could not reach cloud video upload endpoint.' };
+    }
+    const initData = (await initRes.json()) as {
+      cloud_enabled?: boolean;
+      signedUrl?: string;
+      publicUrl?: string;
+      reason?: string;
+    };
+    if (!initData.cloud_enabled || !initData.signedUrl || !initData.publicUrl) {
+      return {
+        videoUrl: null,
+        note: initData.reason || 'Cloud video storage not configured yet; text/voice saved.',
+      };
+    }
+
+    const putRes = await fetch(initData.signedUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'video/mp4' },
+      body: file,
+    });
+    if (!putRes.ok) {
+      return { videoUrl: null, note: 'Video upload failed; review saved without video.' };
+    }
+    return { videoUrl: initData.publicUrl };
+  } catch {
+    return { videoUrl: null, note: 'Offline/network error while uploading video.' };
+  }
+}
+
+export async function fetchPilotFeedbackApi(): Promise<PilotFeedbackEntry[]> {
+  const local = readLocalFeedback();
+  try {
+    const res = await fetch('/api/pilot-feedback');
+    if (res.ok) {
+      const data = (await res.json()) as { entries?: PilotFeedbackEntry[] };
+      if (Array.isArray(data.entries)) {
+        return mergeUniqueFeedback(data.entries, local);
+      }
+    }
+  } catch {
+    // Fallback to localStorage + seed
+  }
+  return mergeUniqueFeedback(local, SEED_PILOT_FEEDBACK);
 }
 
 export async function submitPilotFeedbackApi(
   entry: Omit<PilotFeedbackEntry, 'id' | 'created_at'>
 ): Promise<PilotFeedbackEntry> {
+  let saved: PilotFeedbackEntry | null = null;
   try {
     const res = await fetch('/api/pilot-feedback', {
       method: 'POST',
@@ -335,24 +460,29 @@ export async function submitPilotFeedbackApi(
     });
     if (res.ok) {
       const data = (await res.json()) as { entry: PilotFeedbackEntry };
-      return data.entry;
+      saved = data.entry;
     }
   } catch {
     // Persist locally if backend is unreachable
   }
-  const fallback: PilotFeedbackEntry = {
-    ...entry,
-    id: `PILOT_LOCAL_${Date.now()}`,
-    created_at: new Date().toISOString(),
-    is_seed: false,
-  };
+  if (!saved) {
+    saved = {
+      ...entry,
+      id: `PILOT_LOCAL_${Date.now()}`,
+      created_at: new Date().toISOString(),
+      is_seed: false,
+    };
+  }
   try {
-    const prev = JSON.parse(localStorage.getItem('pramaansetu_pilot_feedback') || '[]') as PilotFeedbackEntry[];
-    localStorage.setItem('pramaansetu_pilot_feedback', JSON.stringify([fallback, ...prev]));
+    const prev = readLocalFeedback();
+    localStorage.setItem(
+      'pramaansetu_pilot_feedback',
+      JSON.stringify(mergeUniqueFeedback([saved], prev).slice(0, 50))
+    );
   } catch {
     // ignore
   }
-  return fallback;
+  return saved;
 }
 
 export async function fetchAliasesApi(): Promise<ShopAliasEntry[]> {

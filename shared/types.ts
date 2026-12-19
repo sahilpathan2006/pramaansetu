@@ -297,6 +297,7 @@ export interface PilotFeedbackEntry {
   quote_english: string;
   language: Language;
   fix_shipped?: string;
+  video_url?: string;
   created_at: string;
   is_seed?: boolean;
 }

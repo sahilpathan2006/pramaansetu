@@ -69,9 +69,10 @@ export function FieldPilotModal({ entries, onClose }: FieldPilotModalProps) {
 
           <p className="rounded-xl bg-teal-900/5 px-3.5 py-2.5 text-xs text-slate-700">
             <Sparkles className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
-            Submit new live shopkeeper voice/tap feedback at the bottom of{' '}
-            <strong>Screen 4 (Co-Founder)</strong> during your local field visits — it persists
-            automatically to <code className="font-mono">server/data/pilot-feedback.json</code>.
+            Submit new live shopkeeper voice, text, or short video feedback at the bottom of{' '}
+            <strong>Screen 4 (Co-Founder)</strong> during your local field visits — stored
+            permanently via <strong>Supabase Cloud</strong> when configured (and backed up on this
+            device automatically).
           </p>
 
           {/* Individual Field Feedback & Shipped Fixes */}
@@ -118,6 +119,16 @@ export function FieldPilotModal({ entries, onClose }: FieldPilotModalProps) {
                     </p>
                   )}
                 </blockquote>
+
+                {entry.video_url && (
+                  <video
+                    src={entry.video_url}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="mt-2.5 max-h-64 w-full rounded-xl bg-black"
+                  />
+                )}
 
                 {entry.fix_shipped && (
                   <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950">

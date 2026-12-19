@@ -12,7 +12,11 @@ import type {
   ShopAliasEntry,
   TrustPassportMetrics,
 } from '../../shared/types.ts';
-import { applyConfirmedProxyMatch, computePassportMetrics } from '../../shared/reconcileEngine.ts';
+import {
+  applyConfirmedProxyMatch,
+  computePassportMetrics,
+  reconcileTransactions,
+} from '../../shared/reconcileEngine.ts';
 import {
   SAMPLE_ARTIFACTS,
   SAMPLE_EXTRACTED_TRANSACTIONS,
@@ -22,6 +26,7 @@ import {
 } from '../../shared/sampleDataset.ts';
 import {
   deleteAliasApi,
+  deleteSessionApi,
   extractAndReconcile,
   fetchAliasesApi,
   fetchPilotFeedbackApi,
@@ -41,6 +46,7 @@ import { FieldPilotModal } from './components/FieldPilotModal.tsx';
 import { WhatsAppChatMode } from './components/WhatsAppChatMode.tsx';
 import { NeuroSymbolicInspector } from './components/NeuroSymbolicInspector.tsx';
 import { ApiKeyModal } from './components/ApiKeyModal.tsx';
+import { ReportVaultModal } from './components/ReportVaultModal.tsx';
 
 const EMPTY_PROFILE: BusinessProfile = {
   shop_name: '',
@@ -81,6 +87,7 @@ export default function App() {
   );
   const [pilotModalOpen, setPilotModalOpen] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+  const [vaultModalOpen, setVaultModalOpen] = useState(false);
   const [byokActive, setByokActive] = useState(() => Boolean(getSessionByokKey()));
   const [pilotEntries, setPilotEntries] = useState<PilotFeedbackEntry[]>(SEED_PILOT_FEEDBACK);
   const [savedSessions, setSavedSessions] = useState<SavedBusinessSnapshot[]>([]);
@@ -120,7 +127,8 @@ export default function App() {
     setExtractionError(null);
     try {
       const response = await extractAndReconcile(arts, effectiveProfile, useSampleFlag);
-      setRawTransactions(response.raw_transactions || SAMPLE_EXTRACTED_TRANSACTIONS);
+      const rawRows = response.raw_transactions || SAMPLE_EXTRACTED_TRANSACTIONS;
+      setRawTransactions(rawRows);
       setTransactions(response.reconciled.transactions);
       setEvents(response.reconciled.events);
       setPossibleMatches(response.reconciled.possible_matches || []);
@@ -132,6 +140,34 @@ export default function App() {
       });
       setMaxReachedStep(4);
       if (advanceToStep2) setCurrentStep(2);
+
+      // Auto-save real uploaded cycles to the Owner Report Vault so old Khata diaries are never lost
+      if (!useSampleFlag && response.reconciled.transactions.length > 0) {
+        const m = response.reconciled.metrics;
+        const expRatio =
+          m.verified_inflow_inr > 0
+            ? Math.round((m.operating_expenses_inr / m.verified_inflow_inr) * 100)
+            : 0;
+        saveSessionApi({
+          label: `${effectiveProfile.shop_name} (${m.observed_start_date} – ${m.observed_end_date})`,
+          profile: effectiveProfile,
+          verified_inflow_inr: m.verified_inflow_inr,
+          operating_expenses_inr: m.operating_expenses_inr,
+          net_surplus_inr: m.net_surplus_inr,
+          pending_udhaar_inr: m.pending_udhaar_inr,
+          forensic_score: m.forensic_report.score,
+          active_days: m.active_operating_days,
+          expense_ratio_pct: expRatio,
+          transactions: response.reconciled.transactions,
+          events: response.reconciled.events,
+          raw_transactions: rawRows,
+        }).then((saved) => {
+          setSavedSessions((prev) => [
+            saved,
+            ...prev.filter((s) => s.snapshot_id !== saved.snapshot_id),
+          ]);
+        });
+      }
     } catch (err) {
       setExtractionError(err instanceof Error ? err.message : 'Extraction failed');
     } finally {
@@ -243,6 +279,44 @@ export default function App() {
     setCurrentStep(3);
   };
 
+  const handleDeleteSession = async (snapshotId: string) => {
+    const remaining = await deleteSessionApi(snapshotId);
+    setSavedSessions(remaining);
+  };
+
+  const handleMergeSessions = (selected: SavedBusinessSnapshot[]) => {
+    if (selected.length < 2) return;
+    const latestProfile = selected[0].profile || effectiveProfile;
+    const combinedRaw: ExtractedTransaction[] = [];
+
+    selected.forEach((snap, idx) => {
+      const sourceRows: ExtractedTransaction[] =
+        snap.raw_transactions.length > 0 ? snap.raw_transactions : snap.transactions;
+      sourceRows.forEach((row) => {
+        combinedRaw.push({
+          ...row,
+          tx_id: `C${idx + 1}_${row.tx_id}`,
+          source_id: `C${idx + 1}_${row.source_id}`,
+        });
+      });
+    });
+
+    const merged = reconcileTransactions(combinedRaw, latestProfile, aliases);
+    setProfile(latestProfile);
+    setRawTransactions(combinedRaw);
+    setTransactions(merged.transactions);
+    setEvents(merged.events);
+    setPossibleMatches(merged.possible_matches || []);
+    setMetrics(merged.metrics);
+    setExtractionMeta({
+      mode: 'combined_vault_merge',
+      model: `${selected.length}-cycle deterministic merge`,
+    });
+    setMaxReachedStep(4);
+    setVaultModalOpen(false);
+    setCurrentStep(3);
+  };
+
   if (verifierSnapshot) {
     return (
       <VerifierMode
@@ -329,6 +403,7 @@ export default function App() {
                 extractionError={extractionError}
                 savedSessions={savedSessions}
                 onLoadSession={handleLoadSession}
+                onOpenVault={() => setVaultModalOpen(true)}
                 onOpenWhatsappMode={() => setWhatsappMode(true)}
               />
             )}
@@ -363,6 +438,7 @@ export default function App() {
                 metrics={metrics}
                 savedSessions={savedSessions}
                 onSaveSnapshot={handleSaveSnapshot}
+                onOpenVault={() => setVaultModalOpen(true)}
                 onOpenVerifierPreview={(snap) => setVerifierSnapshot(snap)}
                 onBack={() => setCurrentStep(2)}
                 onNext={() => setCurrentStep(4)}
@@ -386,6 +462,16 @@ export default function App() {
 
       {pilotModalOpen && (
         <FieldPilotModal entries={pilotEntries} onClose={() => setPilotModalOpen(false)} />
+      )}
+
+      {vaultModalOpen && (
+        <ReportVaultModal
+          sessions={savedSessions}
+          onLoadSession={handleLoadSession}
+          onMergeSessions={handleMergeSessions}
+          onDeleteSession={handleDeleteSession}
+          onClose={() => setVaultModalOpen(false)}
+        />
       )}
 
       {inspectorOpen && (

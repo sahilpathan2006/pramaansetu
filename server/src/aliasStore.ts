@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ShopAliasEntry } from '../../shared/types.js';
 import { SEED_SHOP_ALIASES } from '../../shared/sampleDataset.js';
+import { isSupabaseConfigured, sbDelete, sbInsert, sbSelect } from './supabaseClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDirCandidates = [
@@ -52,13 +53,23 @@ function ensureStore(): ShopAliasEntry[] {
   }
 }
 
-export function listAliases(): ShopAliasEntry[] {
+export async function listAliases(): Promise<ShopAliasEntry[]> {
+  if (isSupabaseConfigured()) {
+    const remote = await sbSelect<ShopAliasEntry>(
+      'shop_aliases',
+      'select=*&order=created_at.desc&limit=100'
+    );
+    if (remote) {
+      if (remote.length === 0) return [...SEED_SHOP_ALIASES];
+      return remote;
+    }
+  }
   return [...ensureStore()].sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-export function addAlias(
+export async function addAlias(
   entry: Omit<ShopAliasEntry, 'alias_id' | 'created_at'>
-): ShopAliasEntry {
+): Promise<ShopAliasEntry> {
   const existing = ensureStore();
   // Avoid duplicating an identical canonical pair
   const duplicate = existing.find(
@@ -76,12 +87,32 @@ export function addAlias(
   };
   const updated = [created, ...existing];
   persist(updated);
+
+  if (isSupabaseConfigured()) {
+    const inserted = await sbInsert<ShopAliasEntry>('shop_aliases', {
+      alias_id: created.alias_id,
+      khata_alias: created.khata_alias,
+      canonical_alias: created.canonical_alias,
+      upi_name: created.upi_name,
+      canonical_upi: created.canonical_upi,
+      relation_type: created.relation_type,
+      is_seed: false,
+      created_at: created.created_at,
+    });
+    if (inserted) return inserted;
+  }
+
   return created;
 }
 
-export function deleteAlias(aliasId: string): ShopAliasEntry[] {
+export async function deleteAlias(aliasId: string): Promise<ShopAliasEntry[]> {
   const existing = ensureStore();
   const updated = existing.filter((a) => a.alias_id !== aliasId);
   persist(updated);
-  return updated;
+
+  if (isSupabaseConfigured()) {
+    await sbDelete('shop_aliases', `alias_id=eq.${encodeURIComponent(aliasId)}`);
+  }
+
+  return listAliases();
 }

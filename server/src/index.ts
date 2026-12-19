@@ -28,9 +28,10 @@ import {
   type ExtractionInputArtifact,
 } from './geminiService.js';
 import { addPilotFeedback, listPilotFeedback } from './pilotStore.js';
-import { listSessions, saveSession } from './sessionStore.js';
+import { deleteSession, listSessions, saveSession } from './sessionStore.js';
 import { addAlias, deleteAlias, listAliases } from './aliasStore.js';
 import { checkRateLimit, getCacheStats, getServerKeyCount } from './quotaGuard.js';
+import { isSupabaseConfigured, sbCreateSignedVideoUploadUrl } from './supabaseClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const envCandidates = [
@@ -62,6 +63,7 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     service: 'pramaansetu-api',
     gemini_configured: keyCount > 0,
+    supabase_configured: isSupabaseConfigured(),
     server_key_count: keyCount,
     model: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
     cache: getCacheStats(),
@@ -70,11 +72,11 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/sample', (_req, res) => {
+app.get('/api/sample', async (_req, res) => {
   const reconciled = reconcileTransactions(
     SAMPLE_EXTRACTED_TRANSACTIONS,
     SAMPLE_PROFILE,
-    listAliases()
+    await listAliases()
   );
   res.json({
     profile: SAMPLE_PROFILE,
@@ -98,7 +100,7 @@ app.post('/api/extract', async (req, res) => {
       const reconciled = reconcileTransactions(
         SAMPLE_EXTRACTED_TRANSACTIONS,
         safeProfile,
-        listAliases()
+        await listAliases()
       );
       res.json({
         mode: 'sample_dataset',
@@ -127,7 +129,11 @@ app.post('/api/extract', async (req, res) => {
     }
 
     const extraction = await extractEvidenceWithGemini(artifacts, safeProfile, overrideKey);
-    const reconciled = reconcileTransactions(extraction.transactions, safeProfile, listAliases());
+    const reconciled = reconcileTransactions(
+      extraction.transactions,
+      safeProfile,
+      await listAliases()
+    );
 
     res.json({
       mode: extraction.mode,
@@ -198,23 +204,28 @@ app.post('/api/cofounder/chat', async (req, res) => {
   }
 });
 
-app.get('/api/sessions', (_req, res) => {
-  res.json({ sessions: listSessions() });
+app.get('/api/sessions', async (_req, res) => {
+  res.json({ sessions: await listSessions() });
 });
 
-app.post('/api/sessions', (req, res) => {
+app.post('/api/sessions', async (req, res) => {
   try {
     const body = req.body as Omit<SavedBusinessSnapshot, 'snapshot_id' | 'saved_at'>;
     if (!body?.profile || !body?.label) {
       res.status(400).json({ error: 'profile and label are required' });
       return;
     }
-    const session = saveSession(body);
+    const session = await saveSession(body);
     res.status(201).json({ session });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to save session';
     res.status(500).json({ error: message });
   }
+});
+
+app.delete('/api/sessions/:id', async (req, res) => {
+  const sessions = await deleteSession(req.params.id);
+  res.json({ sessions });
 });
 
 app.post('/api/feedback/voice', async (req, res) => {
@@ -241,11 +252,11 @@ app.post('/api/feedback/voice', async (req, res) => {
   }
 });
 
-app.get('/api/aliases', (_req, res) => {
-  res.json({ aliases: listAliases() });
+app.get('/api/aliases', async (_req, res) => {
+  res.json({ aliases: await listAliases() });
 });
 
-app.post('/api/aliases', (req, res) => {
+app.post('/api/aliases', async (req, res) => {
   try {
     const body = req.body as {
       khata_alias?: string;
@@ -258,7 +269,7 @@ app.post('/api/aliases', (req, res) => {
       res.status(400).json({ error: 'khata_alias and upi_name are required' });
       return;
     }
-    const alias = addAlias({
+    const alias = await addAlias({
       khata_alias: body.khata_alias,
       canonical_alias: body.canonical_alias || body.khata_alias,
       upi_name: body.upi_name,
@@ -272,23 +283,54 @@ app.post('/api/aliases', (req, res) => {
   }
 });
 
-app.delete('/api/aliases/:id', (req, res) => {
-  const aliases = deleteAlias(req.params.id);
+app.delete('/api/aliases/:id', async (req, res) => {
+  const aliases = await deleteAlias(req.params.id);
   res.json({ aliases });
 });
 
-app.get('/api/pilot-feedback', (_req, res) => {
-  res.json({ entries: listPilotFeedback() });
+app.post('/api/pilot-feedback/video-upload-url', async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    res.json({
+      cloud_enabled: false,
+      reason: 'Add SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY to enable cloud video uploads.',
+    });
+    return;
+  }
+  const { fileName, contentType } = (req.body || {}) as {
+    fileName?: string;
+    contentType?: string;
+  };
+  const signed = await sbCreateSignedVideoUploadUrl(
+    fileName || 'testimonial.mp4',
+    contentType || 'video/mp4'
+  );
+  if (!signed) {
+    res.status(502).json({
+      cloud_enabled: false,
+      reason: 'Could not prepare Supabase storage upload URL. Check bucket pilot-videos exists.',
+    });
+    return;
+  }
+  res.json({
+    cloud_enabled: true,
+    signedUrl: signed.signedUrl,
+    publicUrl: signed.publicUrl,
+    path: signed.path,
+  });
 });
 
-app.post('/api/pilot-feedback', (req, res) => {
+app.get('/api/pilot-feedback', async (_req, res) => {
+  res.json({ entries: await listPilotFeedback() });
+});
+
+app.post('/api/pilot-feedback', async (req, res) => {
   try {
     const body = req.body as Omit<PilotFeedbackEntry, 'id' | 'created_at'>;
     if (!body?.vendor_label || !body?.quote_original) {
       res.status(400).json({ error: 'vendor_label and quote_original are required' });
       return;
     }
-    const saved = addPilotFeedback({
+    const saved = await addPilotFeedback({
       vendor_label: body.vendor_label,
       business_type: body.business_type || 'kirana',
       area: body.area || 'Local Field Pilot',
@@ -300,6 +342,7 @@ app.post('/api/pilot-feedback', (req, res) => {
       quote_english: body.quote_english || body.quote_original,
       language: body.language || 'mr',
       fix_shipped: body.fix_shipped,
+      video_url: body.video_url,
     });
     res.status(201).json({ entry: saved });
   } catch (err) {

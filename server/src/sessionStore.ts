@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SavedBusinessSnapshot } from '../../shared/types.js';
 import { SAMPLE_PROFILE } from '../../shared/sampleDataset.js';
+import { isSupabaseConfigured, sbDelete, sbInsert, sbSelect } from './supabaseClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDirCandidates = [
@@ -72,20 +73,60 @@ function ensureStore(): SavedBusinessSnapshot[] {
   }
 }
 
-export function listSessions(): SavedBusinessSnapshot[] {
+export async function listSessions(): Promise<SavedBusinessSnapshot[]> {
+  if (isSupabaseConfigured()) {
+    const remote = await sbSelect<{ payload?: SavedBusinessSnapshot }>(
+      'business_sessions',
+      'select=payload&order=saved_at.desc&limit=25'
+    );
+    if (remote) {
+      const rows = remote
+        .map((r) => r.payload)
+        .filter((p): p is SavedBusinessSnapshot => Boolean(p?.snapshot_id));
+      const seen = new Set(rows.map((r) => r.snapshot_id));
+      const combined = [...rows];
+      if (!seen.has(SEED_PRIOR_WEEK_SNAPSHOT.snapshot_id)) {
+        combined.push(SEED_PRIOR_WEEK_SNAPSHOT);
+      }
+      return combined.sort((a, b) => b.saved_at.localeCompare(a.saved_at));
+    }
+  }
   return [...ensureStore()].sort((a, b) => b.saved_at.localeCompare(a.saved_at));
 }
 
-export function saveSession(
+export async function saveSession(
   input: Omit<SavedBusinessSnapshot, 'snapshot_id' | 'saved_at'>
-): SavedBusinessSnapshot {
+): Promise<SavedBusinessSnapshot> {
   const existing = ensureStore();
   const created: SavedBusinessSnapshot = {
     ...input,
     snapshot_id: `SNAP_${Date.now()}`,
     saved_at: new Date().toISOString(),
   };
-  const updated = [created, ...existing].slice(0, 20);
+  const updated = [created, ...existing].slice(0, 25);
   persist(updated);
+
+  if (isSupabaseConfigured()) {
+    await sbInsert('business_sessions', {
+      snapshot_id: created.snapshot_id,
+      saved_at: created.saved_at,
+      label: created.label,
+      shop_name: created.profile?.shop_name ?? '',
+      payload: created,
+    });
+  }
+
   return created;
+}
+
+export async function deleteSession(snapshotId: string): Promise<SavedBusinessSnapshot[]> {
+  const existing = ensureStore();
+  const updated = existing.filter((s) => s.snapshot_id !== snapshotId);
+  persist(updated);
+
+  if (isSupabaseConfigured()) {
+    await sbDelete('business_sessions', `snapshot_id=eq.${encodeURIComponent(snapshotId)}`);
+  }
+
+  return listSessions();
 }

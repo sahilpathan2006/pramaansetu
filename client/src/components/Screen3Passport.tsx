@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  Archive,
   BookmarkCheck,
   Building2,
   CheckCircle2,
@@ -45,6 +46,7 @@ interface Screen3PassportProps {
   metrics: TrustPassportMetrics;
   savedSessions: SavedBusinessSnapshot[];
   onSaveSnapshot: () => Promise<void>;
+  onOpenVault: () => void;
   onOpenVerifierPreview: (snapshot: VerifierSnapshot) => void;
   onBack: () => void;
   onNext: () => void;
@@ -58,6 +60,7 @@ export function Screen3Passport({
   metrics,
   savedSessions,
   onSaveSnapshot,
+  onOpenVault,
   onOpenVerifierPreview,
   onBack,
   onNext,
@@ -204,10 +207,20 @@ export function Screen3Passport({
               await onSaveSnapshot();
               setSnapshotSaved(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-70"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-70"
           >
-            <BookmarkCheck className="h-3.5 w-3.5" />
-            <span>{snapshotSaved ? 'Saved to Business Memory ✓' : 'Save Cycle to Memory'}</span>
+            <BookmarkCheck className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {snapshotSaved ? 'Saved ✓' : 'Save Cycle'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenVault}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-800/30 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-950 hover:bg-teal-100"
+          >
+            <Archive className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">My Reports ({savedSessions.length})</span>
           </button>
           {verifierSnapshot && (
             <button

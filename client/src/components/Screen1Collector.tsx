@@ -41,6 +41,7 @@ interface Screen1CollectorProps {
   extractionError: string | null;
   savedSessions: SavedBusinessSnapshot[];
   onLoadSession: (snap: SavedBusinessSnapshot) => void;
+  onOpenVault: () => void;
   onOpenWhatsappMode: () => void;
 }
 
@@ -57,6 +58,7 @@ export function Screen1Collector({
   extractionError,
   savedSessions,
   onLoadSession,
+  onOpenVault,
   onOpenWhatsappMode,
 }: Screen1CollectorProps) {
   const [waDraft, setWaDraft] = useState('');
@@ -300,10 +302,19 @@ export function Screen1Collector({
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-900">
-              <TrendingUp className="h-3 w-3" />
-              {savedSessions.reduce((s, x) => s + x.active_days, 0)} Total Active Days Logged
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                <TrendingUp className="h-3 w-3" />
+                {savedSessions.reduce((s, x) => s + x.active_days, 0)} Total Active Days Logged
+              </span>
+              <button
+                type="button"
+                onClick={onOpenVault}
+                className="rounded-lg bg-teal-900 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-2xs transition hover:bg-teal-800"
+              >
+                Open Report Vault ({savedSessions.length})
+              </button>
+            </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {savedSessions.slice(0, 3).map((snap) => (
